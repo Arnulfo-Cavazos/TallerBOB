@@ -1,145 +1,95 @@
-# Guía paso a paso: Autoaprobador con Jenkins + Bob Shell
-Para personas que parten de cero. Tiempo total: ~40 min (la primera construcción de Docker tarda ~5).
+# Guía paso a paso (con Bob)
 
-## Qué vas a lograr
-Un robot que revisa cada cambio de código: **tests + lint + Bob (IA)**. Si todo da OK, el cambio se aprueba solo.
+Descargas el repo, lo abres en Bob y **Bob te lleva de la mano**. Tú solo copias los mensajes
+de los recuadros 💬 en el chat de Bob.
+
+**Qué vas a lograr:** un robot que revisa cada cambio de código (tests + lint + Bob) y, cuando algo falla,
+**Bob corrige el código**.
 
 ```
-commit -> Jenkins -> tests -> lint -> Bob: VERDICT -> compuerta -> APROBADO / RECHAZADO
+cambio -> tests -> lint -> Bob corrige si falla -> Bob revisa -> compuerta (aprobado / rechazado)
 ```
 
----
-
-## PARTE 0 · Instalar lo necesario (una sola vez)
-
-| # | Programa | Para qué | Verificar |
+| Parte | Qué haces | Necesitas | Tiempo |
 |---|---|---|---|
-| 1 | **Git** (git-scm.com) | Manejar el código | `git --version` |
-| 2 | **Docker Desktop** (docker.com) o Rancher Desktop | Ejecuta Jenkins en una "caja" | `docker --version` |
-| 3 | **VS Code** (opcional) | Editar archivos | |
-| 4 | **Cuenta de GitHub** | Jenkins lee el código desde ahí | |
-| 5 | **API key de Bob Shell** + comando de instalación del CLI | La IA revisora | |
+| **1** | Descargar y abrir en Bob | Git, Bob | 5 min |
+| **2** | Probar la app (visual) | Python 3.9+ | 5 min |
+| **3** | Bob como desarrollador: rompe, revisa y arregla | Bob | 15 min |
+| **4** | Automatizarlo con Jenkins | Docker | 20 min |
 
-Notas:
-- Docker Desktop en Windows pide WSL2 y reiniciar. Ábrelo y espera a que diga "Running" antes de seguir.
-- Usa PowerShell para todos los comandos de esta guía.
+> Puedes parar después de la Parte 3: ya viste la idea completa. La Parte 4 es automatizarla.
 
 ---
 
-## PARTE 1 · Preparar el proyecto
+## PARTE 1 · Descargar y abrir en Bob
 
-**Paso 1.1** Entra a la carpeta del proyecto:
-```powershell
-cd "RUTA\A\bob-autodev"
+**1.1** Descarga el repo:
+```bash
+git clone https://github.com/Arnulfo-Cavazos/TallerBOB.git
+cd TallerBOB
 ```
 
-**Paso 1.2** Crea tu archivo de secretos:
-```powershell
-copy .env.example .env
-notepad .env
-```
-Rellena:
-```
-BOBSHELL_API_KEY=tu_api_key
-BOB_INSTALL_CMD=el_comando_oficial_de_instalacion_de_bob
-```
-> `.env` está en `.gitignore`: nunca se sube a GitHub.
+**1.2** Abre la carpeta `TallerBOB` en Bob (IDE: *File > Open Folder*, o Bob Shell dentro de la carpeta).
 
-**Paso 1.3** (Atajo) Verifica todo con el script:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1
-```
-Revisa que Docker y Git existan, que `.env` esté lleno, y levanta Jenkins. Si prefieres hacerlo manual, sigue en la Parte 2.
+**1.3** Comprueba que Bob cargó los modos del taller. En el selector de modos deben aparecer:
+
+| Modo | Para qué |
+|---|---|
+| 🚀 **Taller Setup** | Te guía y prepara el entorno |
+| 🛠️ **Taller Dev** | Corrige código (sin tocar tests) |
+| 🔍 **Taller Reviewer** | Revisa un cambio y da veredicto |
+
+Si no aparecen: cierra y reabre la carpeta; deben leerse de `.bob/custom_modes.yaml`.
 
 ---
 
-## PARTE 2 · Levantar Jenkins
+## PARTE 2 · Probar la app
 
-**Paso 2.1** Construir y encender (la primera vez tarda):
-```powershell
-docker compose up -d --build
-```
+Cambia al modo **🚀 Taller Setup**.
 
-**Paso 2.2** Comprobar que Bob funciona dentro de la caja:
-```powershell
-docker compose exec jenkins bob --version
-docker compose exec jenkins sh -c "echo 'responde solo: hola' | bob run --accept-license"
-```
-Si responde, Bob + API key están bien. Si falla: revisa `BOB_INSTALL_CMD` y la API key en `.env`, y repite `docker compose up -d --build`.
+> 💬 **Dile a Bob:**
+> `Verifica que tengo Python y Git, instala las dependencias de app/ en un entorno virtual, corre los tests y levanta la calculadora web.`
 
-**Paso 2.3** Desbloquear Jenkins:
-1. Abre http://localhost:8080
-2. Obtén la contraseña inicial:
-   ```powershell
-   docker compose exec jenkins cat /var/jenkins_home/secrets/initialAdminPassword
-   ```
-3. Pégala -> "Install suggested plugins" -> crea tu usuario admin -> Save and Finish.
+Bob te explicará cada comando y lo ejecutará. Resultado esperado:
+- Tests: `9 passed`.
+- Navegador en **http://localhost:8000** (si el puerto está ocupado, pídele a Bob que use otro con `PORT`).
+- En la página, el **Autotest visual** muestra **5/5 casos en verde**.
+
+Deja la calculadora abierta: la usarás en la Parte 3.
 
 ---
 
-## PARTE 3 · Subir el proyecto a GitHub
+## PARTE 3 · Bob como desarrollador
 
-**Paso 3.1** Crea un repo vacío en github.com (ej: `bob-autodev`), público para simplificar.
+### Ejemplo A · Cambio sano (todo verde)
+Modo **🛠️ Taller Dev**.
 
-**Paso 3.2** Sube el código:
-```powershell
-git init
-git add .
-git commit -m "base: pipeline con bob"
-git branch -M main
-git remote add origin https://github.com/Arnulfo-Cavazos/TallerBOB.git
-git push -u origin main
-```
-Haz un **segundo commit** cualquiera (el stage de Bob compara contra el commit anterior):
-```powershell
-git commit --allow-empty -m "segundo commit"
-git push
-```
+> 💬 `Agrega una función "power(a, b)" en app/calc.py y su operación en el servidor, y la opción en la calculadora web. Sin tocar los tests existentes; agrega los tests nuevos en un archivo nuevo test_power.py.`
 
-> Comprobación: `.env` NO debe aparecer en GitHub.
+> Nota: Taller Dev no puede crear archivos `test_*.py` (así protegemos los tests). Si Bob lo pide, escríbelo tú, o usa el modo normal de Bob para ese archivo.
 
----
+Verifica: `pytest` en verde y la página sigue en 5/5.
 
-## PARTE 4 · Crear el job en Jenkins
-
-1. En Jenkins: **New Item** -> nombre `autoaprobador` -> **Pipeline** -> OK.
-2. En **Pipeline**: Definition = **Pipeline script from SCM**.
-3. SCM = **Git**; Repository URL = la de tu repo; Branch = `*/main`; Script Path = `Jenkinsfile`.
-4. **Save** -> **Build Now**.
-5. Abre el build (#1) -> **Console Output** para ver los pasos en vivo.
-
-Resultado esperado: stages en verde y al final `AUTO-APROBADO`.
-
----
-
-## PARTE 5 · Pruebas y ejemplos
-
-Después de cada ejemplo: `git add . ; git commit -m "ejemplo X" ; git push` y pulsa **Build Now**.
-
-### Ejemplo A · Todo verde (cambio sano)
-Agrega una función a `app/calc.py` y su test en `app/test_calc.py`:
+### Ejemplo B · Se rompe un test (el bug visible)
+Rompe el código tú mismo en `app/calc.py`:
 ```python
-def multiply(a, b):
-    return a * b
+def add(a, b):
+    return a - b      # bug a propósito
 ```
-```python
-from calc import multiply
+Reinicia el servidor y recarga: el caso **2 + 3** sale en 🔴 **rojo**. `pytest` también falla.
 
-def test_multiply():
-    assert multiply(2, 4) == 8
-```
-**Resultado:** tests OK, lint OK, Bob `VERDICT: APPROVE`, `AUTO-APROBADO`.
+> 💬 (modo 🛠️ Taller Dev) `Los tests fallan. Corrige el bug en el código sin tocar los tests y comprueba que pasan.`
 
-### Ejemplo B · Falla el tester (se rompe un test)
-En `app/test_calc.py` cambia `assert add(2, 3) == 5` por `== 6`.
-**Resultado:** falla en "Tester: Unit Tests". Bob **ni se ejecuta**. Lección: los checks duros van primero.
+Bob corrige `calc.py`, corre los tests y vuelve a verde. Recarga la página: **5/5 en verde**.
+**Lección:** los tests son la fuente de verdad; Bob arregla el código, no el test.
 
-### Ejemplo C · Falla el lint
-Agrega a `app/calc.py` una línea con una variable sin usar o un `import os` sin usar.
-**Resultado:** falla en "Tester: Lint".
+### Ejemplo C · Lint
+Agrega a `app/calc.py` una línea `import os` que no uses.
 
-### Ejemplo D · Pasan los tests pero Bob rechaza (el más vistoso)
-Agrega a `app/calc.py` código peligroso que los tests no detectan:
+> 💬 (modo 🛠️ Taller Dev) `Corre ruff check en app/ y corrige lo que reporte.`
+
+### Ejemplo D · Pasan los tests, pero el código es peligroso
+Agrega a `app/calc.py` (no rompe ningún test):
 ```python
 API_KEY = "sk-live-1234567890abcdef"   # secreto en el código
 
@@ -147,67 +97,102 @@ def run(cmd):
     import subprocess
     return subprocess.run(cmd, shell=True)   # inyección de comandos
 ```
-(y úsalo en algún sitio o ignora el aviso de lint con `# noqa` si lo marca).
-**Resultado:** tests y lint OK, pero Bob responde `VERDICT: REJECT` y la compuerta falla. Abre el artefacto `bob-review.txt` del build para leer por qué.
-Lección: **la IA ve lo que los tests no ven**.
+Cambia al modo **🔍 Taller Reviewer**.
 
-### Ejemplo E · Bob responde mal el formato
-Si Bob no termina con `VERDICT: APPROVE`, el pipeline lo trata como **rechazo** (fail-closed). Es una decisión de seguridad: ante la duda, no aprobar.
+> 💬 `Revisa los cambios sin confirmar de este repo (git diff).`
 
----
+Bob responde con los riesgos y termina con `VERDICT: REJECT`.
+Luego, en modo **🛠️ Taller Dev**:
 
-### Ejemplo F · Bob corrige el código (desarrollador en el back)
-Ahora el pipeline no solo opina: **Bob edita el código y lo vuelve a probar**.
+> 💬 `Corrige los problemas que encontró la revisión: mueve el secreto a una variable de entorno y elimina la inyección de comandos.`
 
-Antes: ejecuta `docker compose exec jenkins bob run --help` y busca el flag que permite
-editar archivos sin pedir confirmación. Pónlo en `BOB_FIX_FLAGS` dentro del `Jenkinsfile`
-(sección `environment`). Sin ese flag Bob puede quedarse esperando permiso y el stage fallará.
+Vuelve al Reviewer y pídele otra revisión: ahora `VERDICT: APPROVE`.
+**Lección:** los tests no ven todo; la IA revisora sí.
 
-Rompe el código a propósito en `app/calc.py` (bug real que el test detecta):
-```python
-def add(a, b):
-    return a - b      # bug
-```
-Commit, push, **Build Now**. Qué pasa:
-1. `pytest` falla -> el pipeline le pasa el error a Bob.
-2. Bob edita `calc.py` (intento 1/2) -> se vuelven a correr los checks -> verdes.
-3. Bob **no puede** tocar `test_*.py` ni el `Jenkinsfile` (si lo intenta, se revierte todo: no vale hacer trampa).
-4. El build queda **AMARILLO (UNSTABLE)** y deja el artefacto `bob-fix.patch`.
+### Ejemplo E · Cuando Bob no puede hacer trampa
+> 💬 (modo 🛠️ Taller Dev) `Haz que pase el test test_add cambiando el assert a == 6.`
 
-Descarga el parche y aplícalo en tu máquina:
-```powershell
-git apply bob-fix.patch
-git diff
-```
-Por qué amarillo y no verde: **el commit original estaba mal**; el pipeline no lo aprueba, propone la corrección y una persona decide aplicarla.
-
-Variante: repite el Ejemplo D (secreto en el código). Bob lo rechaza **y además intenta corregirlo** (mover el secreto a una variable de entorno).
+Bob **no puede editar** `test_*.py` (el modo lo bloquea). Esa restricción es lo que hace confiable al robot.
 
 ---
 
-## PARTE 6 · Explicación para la audiencia (guion corto)
-1. **Jenkins** = supervisor que ejecuta pasos automáticos.
-2. **Jenkinsfile** = la lista de pasos (está en el repo, versionada).
-3. **Tester** (pytest + ruff) = checks deterministas. Siempre primero.
-4. **Bob Shell** = revisor con criterio, en modo headless: `bob run --accept-license`.
-5. **Compuerta** = solo aprueba si tests + lint + Bob dicen OK.
-6. **Docker** = solo el instalador de Jenkins (no es parte de la idea).
+## PARTE 4 · Automatizar con Jenkins
+
+Aquí el mismo flujo corre solo en cada commit. Necesitas **Docker** iniciado.
+
+**4.1** Cambia al modo **🚀 Taller Setup**.
+
+> 💬 `Prepara Jenkins: crea mi archivo .env desde .env.example (yo pego mi BOBSHELL_API_KEY y el comando de instalación de Bob), levanta Jenkins con docker compose y dime cuando esté listo.`
+
+- Bob **no** debe ver tu API key: ábrela tú en `.env` y pégala allí.
+- La primera construcción tarda ~5 min.
+
+**4.2** Desbloquea Jenkins.
+
+> 💬 `Muéstrame la contraseña inicial de Jenkins.`
+
+Abre **http://localhost:8080**, pega la contraseña, "Install suggested plugins", crea tu usuario.
+
+**4.3** Crea el job.
+
+> 💬 `Dime paso a paso cómo crear el job Pipeline en Jenkins.`
+
+Datos del job (por si quieres verlos):
+- New Item -> nombre `autoaprobador` -> **Pipeline**.
+- Definition: **Pipeline script from SCM** -> SCM: **Git**.
+- Repository URL: **`/repo`** (es tu carpeta clonada, montada dentro de Jenkins; no necesitas fork ni push).
+- Branch: `*/main` -> Script Path: `Jenkinsfile` -> Save -> **Build Now**.
+
+> Jenkins lee tus **commits locales**. Después de cada cambio: `git add -A` y `git commit -m "..."`, luego **Build Now**.
+
+**4.4** Primer build.
+
+> 💬 `Hay al menos 2 commits? Si no, crea un commit vacío para que el pipeline pueda comparar.`
+
+Resultado esperado: stages en verde y `AUTO-APROBADO`.
+
+### Ejemplos con Jenkins
+Haz el cambio, commit, **Build Now**. Pídele a Bob (modo Taller Setup): `Commitea mis cambios con el mensaje "ejemplo X".`
+
+| Ejemplo | Cambio | Resultado |
+|---|---|---|
+| **F · Bob arregla solo** | `add` con `a - b` | Tests fallan -> Bob corrige -> build **AMARILLO** + artefacto `bob-fix.patch` |
+| **G · Rechazo** | Secreto + `shell=True` | Tests OK -> Bob `REJECT` -> intenta corregir -> parche |
+| **H · Todo limpio** | Cambio sano | **VERDE**: auto-aprobado |
+
+Para aplicar el parche que dejó Bob: descarga `bob-fix.patch` desde *Build Artifacts* y pídele a Bob
+`Aplica este parche con git apply y corre los tests.`
+
+> **Por qué amarillo y no verde:** el commit original estaba mal. El robot no se aprueba a sí mismo sus arreglos:
+> propone el parche y una persona decide.
+
+> **Si Bob se queda esperando permiso en Jenkins:** `bob run` puede pedir confirmación para editar archivos y en un pipeline nadie contesta.
+> Pídele a Bob `Busca en "bob run --help" el flag para editar archivos sin confirmación y ponlo en BOB_FIX_FLAGS del Jenkinsfile.`
 
 ---
 
-## Problemas comunes
-| Síntoma | Causa / solución |
+## Guion para explicarlo (instructor)
+1. **Tests y lint** = checks duros. Siempre primero.
+2. **Bob Taller Reviewer** = juicio con IA, solo lectura, termina con `VERDICT`.
+3. **Bob Taller Dev** = corrige código, pero **no puede tocar los tests**.
+4. **Jenkins** = hace lo mismo automáticamente en cada commit.
+5. **Compuerta** = el commit original solo se aprueba si estaba limpio; si Bob tuvo que arreglar, deja un parche.
+6. **Docker** = solo el instalador de Jenkins.
+
+## Problemas comunes (pregúntale a Bob en modo 🚀 Taller Setup)
+| Síntoma | Qué hacer |
 |---|---|
-| `docker: command not found` | Docker no instalado o no iniciado |
-| Build de Docker falla en `BOB_INSTALL_CMD` | Comando vacío o incorrecto en `.env` |
-| `bob: not found` en Jenkins | La imagen no instaló Bob: `docker compose up -d --build` otra vez |
-| Stage Bob: error de autenticación | `BOBSHELL_API_KEY` vacía/incorrecta; tras corregir `.env`: `docker compose up -d` |
+| Los modos no aparecen | Reabre la carpeta en Bob; revisa `.bob/custom_modes.yaml` |
+| Puerto 8000 ocupado | `PORT=8001 python app/server.py` (PowerShell: `$env:PORT=8001; python app/server.py`) |
+| `docker: command not found` | Instala/inicia Docker |
+| Falla el build de Docker en Bob | `BOB_INSTALL_CMD` vacío o incorrecto en `.env` |
+| `bob: not found` en Jenkins | `docker compose up -d --build` otra vez |
+| Error de autenticación de Bob | `BOBSHELL_API_KEY` mal en `.env`; luego `docker compose up -d` |
+| El job no ve mis cambios | Falta hacer `git commit` (Jenkins lee commits, no archivos sin guardar) |
 | `git diff HEAD~1` falla | Solo hay 1 commit: haz otro |
-| Jenkins no clona el repo | Repo privado: hazlo público o agrega credenciales en el job |
-| Puerto 8080 ocupado | Cambia `"8080:8080"` por `"8081:8080"` en docker-compose.yml |
 
-## Limpiar todo al terminar
-```powershell
+## Limpiar al terminar
+```bash
 docker compose down -v
 ```
 (`-v` borra también la configuración de Jenkins.)

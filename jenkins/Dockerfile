@@ -8,6 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG BOB_INSTALL_CMD
 RUN sh -c "$BOB_INSTALL_CMD"
 
+# Permite a git leer /repo (montado desde el host, con otro dueño)
+RUN git config --system --add safe.directory '*'
+
 USER jenkins
 COPY plugins.txt /usr/share/jenkins/ref/plugins.txt
 RUN jenkins-plugin-cli --plugin-file /usr/share/jenkins/ref/plugins.txt

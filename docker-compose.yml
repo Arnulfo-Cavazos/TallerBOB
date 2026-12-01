@@ -4,7 +4,7 @@ services:
       context: ./jenkins
       args:
         # Comando de instalacion de Bob Shell: ponlo en .env (ver .env.example)
-        BOB_INSTALL_CMD: ${BOB_INSTALL_CMD:-echo "BOB_INSTALL_CMD no definido: Bob no instalado"}
+        BOB_INSTALL_CMD: "${BOB_INSTALL_CMD:-echo BOB_INSTALL_CMD no definido, Bob no instalado}"
     ports:
       - "8080:8080"
       - "50000:50000"
@@ -14,6 +14,9 @@ services:
       BOB_ACCEPT_LICENSE: "true"
     volumes:
       - jenkins_home:/var/jenkins_home
+      # La carpeta clonada, solo lectura. En el job de Jenkins la URL del repo es: /repo
+      # (asi no hace falta fork ni push a GitHub: Jenkins lee tus commits locales)
+      - ./:/repo:ro
 
 volumes:
   jenkins_home:

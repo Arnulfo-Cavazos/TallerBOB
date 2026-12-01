@@ -87,7 +87,7 @@ git init
 git add .
 git commit -m "base: pipeline con bob"
 git branch -M main
-git remote add origin https://github.com/TU_USUARIO/bob-autodev.git
+git remote add origin https://github.com/Arnulfo-Cavazos/TallerBOB.git
 git push -u origin main
 ```
 Haz un **segundo commit** cualquiera (el stage de Bob compara contra el commit anterior):

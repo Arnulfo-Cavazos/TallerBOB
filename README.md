@@ -10,8 +10,8 @@ commit -> Jenkins -> tests -> lint -> Bob corrige si falla -> Bob revisa -> comp
 ## Inicio rápido (con Bob ya instalado)
 
 ```bash
-git clone https://github.com/TU_USUARIO/bob-autodev.git
-cd bob-autodev
+git clone https://github.com/Arnulfo-Cavazos/TallerBOB.git
+cd TallerBOB
 ```
 
 1. **Abre la carpeta en Bob** (IDE o Bob Shell). Los modos del taller cargan solos desde `.bob/custom_modes.yaml`.

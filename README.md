@@ -21,6 +21,31 @@ cd TallerBOB
 
 > Requisitos previos: Bob, Git y Docker (iniciado). Todo lo demás lo hace el modo Taller Setup.
 
+## La app de ejemplo (con visual)
+
+Una calculadora web en `app/`, sin dependencias externas. Solo necesitas Python 3.9+:
+
+```bash
+python app/server.py          # abre http://localhost:8000
+# si el 8000 esta ocupado:  PORT=8001 python app/server.py   (PowerShell: $env:PORT=8001; python app/server.py)
+```
+
+La página tiene la calculadora y un **autotest visual**: 5 casos que salen en verde (OK) o rojo (FALLA).
+
+**Prueba rápida del taller:**
+1. Abre la página: 5/5 en verde.
+2. En `app/calc.py` cambia `return a + b` por `return a - b` y reinicia el servidor.
+3. Recarga: el caso `2 + 3` sale en rojo.
+4. Pide a Bob (modo `🛠️ Taller Dev`): *"corrige el bug de calc.py sin tocar los tests"*. Reinicia y vuelve a verde.
+
+Tests y lint (para verlo igual que el pipeline):
+```bash
+cd app
+pip install -r requirements.txt
+pytest
+ruff check .
+```
+
 ## Dos niveles
 
 | Nivel | Necesitas | Qué practicas |

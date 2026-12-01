@@ -42,8 +42,8 @@ customModes:
     groups:
       - read
       - - edit
-        - fileRegex: ^app/(?!test_)[^/]+\.(py|txt)$
-          description: Codigo fuente de app/ excepto los tests
+        - fileRegex: ^app/(?!test_)([^/]+/)*[^/]+\.(py|txt|html|css|js)$
+          description: Codigo fuente y web de app/ excepto los tests
       - command
 
   - slug: taller-reviewer

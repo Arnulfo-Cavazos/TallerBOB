@@ -38,6 +38,7 @@ cd TallerBOB
 | 🚀 **Taller Setup** | Te guía y prepara el entorno |
 | 🛠️ **Taller Dev** | Corrige código (sin tocar tests) |
 | 🔍 **Taller Reviewer** | Revisa un cambio y da veredicto |
+| 😈 **Taller Saboteur** | Deja bugs ocultos a propósito para el reto del grupo |
 
 Si no aparecen: cierra y reabre la carpeta; deben leerse de `.bob/custom_modes.yaml`.
 
@@ -82,6 +83,21 @@ Reinicia el servidor y recarga: el caso **2 + 3** sale en 🔴 **rojo**. `pytest
 
 Bob corrige `calc.py`, corre los tests y vuelve a verde. Recarga la página: **5/5 en verde**.
 **Lección:** los tests son la fuente de verdad; Bob arregla el código, no el test.
+
+### Ejemplo B2 · Reto: deja que Bob sabotee el código 😈
+En vez de romper el código tú, que lo haga el saboteador (en parejas: uno sabotea, otro arregla).
+Antes, asegúrate de tener todo guardado o commiteado.
+
+> 💬 (modo 😈 **Taller Saboteur**) `Sabotea el proyecto.`
+
+Bob deja **3 bugs ocultos** (no te dice dónde): uno que rompe un test, uno de lint y uno que solo ve un revisor.
+Ahora encuéntralos y arréglalos con los otros modos:
+1. `cd app && pytest` y mira la autoprueba visual en la web -> **bug 1**.
+2. `ruff check .` -> **bug 2**.
+3. Modo 🔍 **Taller Reviewer**: *"Revisa los cambios sin confirmar (git diff)"* -> **bug 3**.
+4. Modo 🛠️ **Taller Dev**: *"Corrige lo que encontraste sin tocar los tests."*
+
+¿Te rindes? Dile al Saboteur `revela`. Para empezar de cero: `git checkout -- app/`.
 
 ### Ejemplo C · Lint
 Agrega a `app/calc.py` una línea `import os` que no uses.

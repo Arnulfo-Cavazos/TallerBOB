@@ -1,0 +1,19 @@
+services:
+  jenkins:
+    build:
+      context: ./jenkins
+      args:
+        # Comando de instalacion de Bob Shell: ponlo en .env (ver .env.example)
+        BOB_INSTALL_CMD: ${BOB_INSTALL_CMD:-echo "BOB_INSTALL_CMD no definido: Bob no instalado"}
+    ports:
+      - "8080:8080"
+      - "50000:50000"
+    environment:
+      # Se inyectan como variables de entorno del controller; el Jenkinsfile las lee con env.*
+      BOBSHELL_API_KEY: ${BOBSHELL_API_KEY:-}
+      BOB_ACCEPT_LICENSE: "true"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+volumes:
+  jenkins_home:

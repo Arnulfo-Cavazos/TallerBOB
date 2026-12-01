@@ -22,7 +22,7 @@ customModes:
     groups:
       - read
       - - edit
-        - fileRegex: ^(\.env|\.env\.example|docker-compose\.yml)$
+        - fileRegex: '(^|[\\/])(\.env|\.env\.example|docker-compose\.yml)$'
           description: Solo archivos de configuracion del entorno
       - command
 
@@ -42,7 +42,7 @@ customModes:
     groups:
       - read
       - - edit
-        - fileRegex: ^app/(?!test_)([^/]+/)*[^/]+\.(py|txt|html|css|js)$
+        - fileRegex: '(^|[\\/])app[\\/]([^\\/]+[\\/])*(?!test_)[^\\/]+\.(py|txt|html|css|js)$'
           description: Codigo fuente y web de app/ excepto los tests
       - command
 

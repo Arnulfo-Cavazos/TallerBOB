@@ -138,7 +138,7 @@ Aquí el mismo flujo corre solo en cada commit. Necesitas **Docker** iniciado.
 
 **4.1** Cambia al modo **🚀 Taller Setup**.
 
-> 💬 `Prepara Jenkins: crea mi archivo .env desde .env.example (yo pego mi BOBSHELL_API_KEY y el comando de instalación de Bob), levanta Jenkins con docker compose y dime cuando esté listo.`
+> 💬 `Prepara Jenkins: crea mi archivo .env desde .env.example (yo pego mi BOBSHELL_API_KEY; la creo en la consola de IBM Bob > API keys), levanta Jenkins con docker compose y dime cuando esté listo.`
 
 - Bob **no** debe ver tu API key: ábrela tú en `.env` y pégala allí.
 - La primera construcción tarda ~5 min.
@@ -182,8 +182,9 @@ Para aplicar el parche que dejó Bob: descarga `bob-fix.patch` desde *Build Arti
 > **Por qué amarillo y no verde:** el commit original estaba mal. El robot no se aprueba a sí mismo sus arreglos:
 > propone el parche y una persona decide.
 
-> **Si Bob se queda esperando permiso en Jenkins:** `bob run` puede pedir confirmación para editar archivos y en un pipeline nadie contesta.
-> Pídele a Bob `Busca en "bob run --help" el flag para editar archivos sin confirmación y ponlo en BOB_FIX_FLAGS del Jenkinsfile.`
+> **Si en Jenkins Bob "corrige" pero no cambia nada:** el pipeline lo detecta ("Bob no modificó ningún archivo") y el build queda rojo.
+> Causas probables: el modo `taller-dev` no permite editar esa ruta (revisa el `fileRegex` en `.bob/custom_modes.yaml`) o Bob esperó un permiso que nadie contestó.
+> Mira el Console Output del stage "Tester + Auto-Fix" para ver qué dijo Bob.
 
 ---
 
@@ -201,7 +202,7 @@ Para aplicar el parche que dejó Bob: descarga `bob-fix.patch` desde *Build Arti
 | Los modos no aparecen | Reabre la carpeta en Bob; revisa `.bob/custom_modes.yaml` |
 | Puerto 8000 ocupado | `PORT=8001 python app/server.py` (PowerShell: `$env:PORT=8001; python app/server.py`) |
 | `docker: command not found` | Instala/inicia Docker |
-| Falla el build de Docker en Bob | `BOB_INSTALL_CMD` vacío o incorrecto en `.env` |
+| Falla el build de Docker al instalar Bob | Bob se instala con `npm install -g @ibm/bob`; revisa tu conexión a internet y reintenta `docker compose up -d --build` |
 | `bob: not found` en Jenkins | `docker compose up -d --build` otra vez |
 | Error de autenticación de Bob | `BOBSHELL_API_KEY` mal en `.env`; luego `docker compose up -d` |
 | El job no ve mis cambios | Falta hacer `git commit` (Jenkins lee commits, no archivos sin guardar) |

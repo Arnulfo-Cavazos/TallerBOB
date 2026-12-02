@@ -1,22 +1,26 @@
 // Pipeline "auto-aprobador + auto-corrector".
 //  1. El tester (pytest + ruff) corre los checks duros.
 //  2. Si fallan, Bob EDITA el codigo para arreglarlo (hasta MAX_FIX_ATTEMPTS intentos).
-//  3. Bob revisa el cambio y emite un veredicto (APPROVE / REJECT).
+//  3. Bob revisa el cambio y emite un veredicto (APPROVE / REJECT). Si rechaza, intenta corregir
+//     y el arreglo se vuelve a revisar.
 //  4. Compuerta:
-//       - limpio a la primera + APPROVE      -> SUCCESS (auto-aprobado)
-//       - Bob tuvo que arreglar y quedo verde -> UNSTABLE + parche bob-fix.patch
+//       - limpio a la primera + APPROVE            -> SUCCESS (auto-aprobado)
+//       - Bob arreglo y el arreglo fue APPROVE     -> UNSTABLE + parche bob-fix.patch
 //       - no se pudo arreglar / REJECT sin arreglo -> FAILURE
 //     El commit original NUNCA se aprueba si necesito arreglos: el humano aplica el parche.
+//
+// NOTA: las variables que Groovy cambia en tiempo de ejecucion (BOB_FIXED, BOB_VERDICT) NO se
+// declaran en el bloque environment {}: en un pipeline declarativo, una variable declarada alli
+// ignora en silencio las asignaciones env.X = ... posteriores.
 
 // ---------- Helpers ----------
 
 // Llama a Bob en modo headless; el prompt va por stdin desde un archivo.
-// extraFlags: flags adicionales de `bob run` (ej. los que permiten editar archivos
-// sin pedir confirmacion: verificalos con `bob run --help` y ponlos en BOB_FIX_FLAGS).
+// Siempre incluye BOB_COMMON_FLAGS (--trust: la carpeta del job es nueva para Bob).
 def askBob(String prompt, String extraFlags = '') {
     writeFile file: 'bob-prompt.txt', text: prompt
     def out = sh(
-        script: "cat bob-prompt.txt | bob run ${extraFlags} --accept-license",
+        script: "cat bob-prompt.txt | bob run ${env.BOB_COMMON_FLAGS} ${extraFlags} --accept-license",
         returnStdout: true
     ).trim()
     sh 'rm -f bob-prompt.txt'
@@ -36,13 +40,24 @@ def runChecks() {
     return rc == 0
 }
 
-// Archivos que Bob NO puede tocar (si los toca, se revierte todo: seria hacer trampa).
-def touchedProtected() {
-    def changed = sh(script: 'git diff --name-only', returnStdout: true).trim().readLines()
-    return changed.findAll { it =~ /(^|\/)test_.*\.py$|(^|\/)Jenkinsfile$|\.env/ }
+// Huella del estado del codigo (incluye archivos nuevos, respeta .gitignore).
+def snapshot() {
+    return sh(script: 'git status --porcelain | sha1sum', returnStdout: true).trim()
 }
 
-// Pide a Bob que corrija el codigo editando archivos. Devuelve true si el cambio es valido.
+// Archivos que Bob NO puede tocar (si los toca, se revierte todo: seria hacer trampa).
+// Incluye archivos NUEVOS (ej. un test_x.py recien creado), no solo modificados.
+def touchedProtected() {
+    def changed = sh(script: 'git ls-files -m -o --exclude-standard', returnStdout: true).trim().readLines()
+    return changed.findAll { it =~ /(^|\/)test_.*\.py$|(^|\/)Jenkinsfile$|\.env|(^|\/)\.bob\// }
+}
+
+// Deja el arbol exactamente como el commit (descarta ediciones y archivos nuevos).
+def revertAll() {
+    sh 'git checkout -- . && git clean -fdq'
+}
+
+// Pide a Bob que corrija el codigo editando archivos. Devuelve true si hizo un cambio valido.
 def bobFix(String problem) {
     def prompt = """Eres un desarrollador backend senior. Corrige el codigo EDITANDO directamente
 los archivos del directorio app/ para resolver el siguiente problema.
@@ -54,14 +69,45 @@ Reglas estrictas:
 PROBLEMA:
 ${problem}
 """
-    echo askBob(prompt, "--mode taller-dev ${env.BOB_FIX_FLAGS ?: ''}")
+    def before = snapshot()
+    echo askBob(prompt, "--mode taller-dev ${env.BOB_FIX_FLAGS}")
+
+    // Bob contesto pero ¿realmente edito algo? (si se quedo sin permiso, no cambia nada)
+    if (snapshot() == before) {
+        echo 'Bob no modifico ningun archivo (revisa permisos del modo taller-dev).'
+        return false
+    }
     def bad = touchedProtected()
     if (bad) {
         echo "Bob toco archivos protegidos ${bad}. Se revierte todo."
-        sh 'git checkout -- .'
+        revertAll()
         return false
     }
     return true
+}
+
+// Revisa el estado actual contra el commit anterior. Devuelve [texto, 'APPROVE'|'REJECT'].
+def reviewCurrent() {
+    sh 'git add -N . || true'   // para que git diff incluya archivos nuevos
+    def diff = sh(script: 'git diff HEAD~1 || git show HEAD', returnStdout: true).trim()
+    if (!diff) { diff = sh(script: 'git show HEAD', returnStdout: true).trim() }
+
+    def prompt = """Eres un revisor de codigo automatico en un pipeline CI.
+Los tests y el lint YA pasaron. Revisa SOLO este diff buscando bugs,
+secretos en codigo, riesgos de seguridad y regresiones evidentes.
+NO edites archivos en este paso: solo opina.
+Responde breve (max 15 lineas). La ULTIMA linea debe ser exactamente
+una de estas dos:
+VERDICT: APPROVE
+VERDICT: REJECT
+
+DIFF:
+${diff}
+"""
+    def review = askBob(prompt, '--mode taller-reviewer')
+    def lines = review.readLines().findAll { it.trim() }
+    def last = lines ? lines.last().trim() : ''
+    return [review, (last == 'VERDICT: APPROVE') ? 'APPROVE' : 'REJECT']
 }
 
 // ---------- Pipeline ----------
@@ -80,9 +126,9 @@ pipeline {
         // En produccion: usar credentials('bobshell-api-key') de Jenkins.
         HOME = "${WORKSPACE}"
         MAX_FIX_ATTEMPTS = '2'
-        // Flags de `bob run` que permiten editar archivos sin confirmacion (ver `bob run --help`)
-        BOB_FIX_FLAGS = ''
-        BOB_FIXED = 'false'
+        // Flags de `bob run` (ver `bob run --help`):
+        BOB_COMMON_FLAGS = '--trust'            // confiar en la carpeta del job
+        BOB_FIX_FLAGS = '--max-turns 30'        // tope de turnos al corregir
     }
 
     stages {
@@ -111,7 +157,7 @@ pipeline {
                         ok = runChecks()
                     }
                     if (!ok) {
-                        sh 'git diff > bob-fix-failed.patch || true'
+                        sh 'git add -N . || true; git diff > bob-fix-failed.patch || true'
                         archiveArtifacts artifacts: 'bob-fix-failed.patch', allowEmptyArchive: true
                         error 'Los checks siguen fallando; Bob no pudo corregir.'
                     }
@@ -125,45 +171,27 @@ pipeline {
         stage('Bob: Review') {
             steps {
                 script {
-                    // Revisa el estado actual del codigo (ya con los arreglos de Bob, si hubo)
-                    def diff = sh(
-                        script: 'git diff HEAD~1 || git show HEAD',
-                        returnStdout: true
-                    ).trim()
-                    if (!diff) { diff = sh(script: 'git show HEAD', returnStdout: true).trim() }
-
-                    def prompt = """Eres un revisor de codigo automatico en un pipeline CI.
-Los tests y el lint YA pasaron. Revisa SOLO este diff buscando bugs,
-secretos en codigo, riesgos de seguridad y regresiones evidentes.
-NO edites archivos en este paso: solo opina.
-Responde breve (max 15 lineas). La ULTIMA linea debe ser exactamente
-una de estas dos:
-VERDICT: APPROVE
-VERDICT: REJECT
-
-DIFF:
-${diff}
-"""
-                    def review = askBob(prompt, '--mode taller-reviewer')
+                    // Revisa el estado actual (ya con los arreglos de Bob, si hubo)
+                    def (review, verdict) = reviewCurrent()
                     writeFile file: 'bob-review.txt', text: review
-                    archiveArtifacts artifacts: 'bob-review.txt'
                     echo review
+                    env.BOB_VERDICT = verdict
 
-                    def last = review.readLines().findAll { it.trim() }.last().trim()
-                    env.BOB_VERDICT = (last == 'VERDICT: APPROVE') ? 'APPROVE' : 'REJECT'
-
-                    // Si Bob rechaza, intenta corregir el problema que el mismo encontro
-                    if (env.BOB_VERDICT == 'REJECT') {
+                    // Si Bob rechaza, intenta corregir lo que el mismo encontro y REVISA el arreglo
+                    if (verdict == 'REJECT') {
                         echo '== Bob rechazo el cambio. Intenta corregirlo =='
                         if (bobFix("Una revision de codigo rechazo el cambio por lo siguiente:\n${review}")) {
                             env.BOB_FIXED = 'true'
                             if (!runChecks()) {
-                                sh 'git checkout -- .'
-                                echo 'El arreglo rompio los checks; se descarta.'
-                                env.BOB_FIXED = 'false'
+                                error 'El arreglo de Bob rompio los checks. Revisar el log.'
                             }
+                            def (review2, verdict2) = reviewCurrent()
+                            writeFile file: 'bob-review-after-fix.txt', text: review2
+                            echo review2
+                            env.BOB_VERDICT = verdict2   // el veredicto que cuenta es el del codigo ya corregido
                         }
                     }
+                    archiveArtifacts artifacts: 'bob-review*.txt'
                 }
             }
         }
@@ -172,10 +200,16 @@ ${diff}
             steps {
                 script {
                     if (env.BOB_FIXED == 'true') {
-                        sh 'git diff > bob-fix.patch'
-                        archiveArtifacts artifacts: 'bob-fix.patch'
-                        echo 'Bob corrigio el codigo. Parche en bob-fix.patch (git apply bob-fix.patch).'
-                        currentBuild.result = 'UNSTABLE'
+                        if (env.BOB_VERDICT == 'APPROVE') {
+                            sh 'git add -N . || true; git diff > bob-fix.patch'
+                            archiveArtifacts artifacts: 'bob-fix.patch'
+                            echo 'Bob corrigio el codigo y el arreglo fue aprobado. Parche: bob-fix.patch (git apply bob-fix.patch).'
+                            currentBuild.result = 'UNSTABLE'
+                        } else {
+                            sh 'git add -N . || true; git diff > bob-fix-rejected.patch || true'
+                            archiveArtifacts artifacts: 'bob-fix-rejected.patch', allowEmptyArchive: true
+                            error 'Bob intento corregir pero el arreglo NO fue aprobado en la re-revision.'
+                        }
                     } else if (env.BOB_VERDICT == 'APPROVE') {
                         echo 'AUTO-APROBADO: tests OK, lint OK, Bob APPROVE'
                     } else {

@@ -15,13 +15,13 @@ if ($LASTEXITCODE -ne 0) { Write-Host "Docker esta instalado pero NO iniciado. A
 Write-Host "== 2/4 Revisando .env ==" -ForegroundColor Cyan
 if (-not (Test-Path .env)) {
     Copy-Item .env.example .env
-    Write-Host "Cree .env. Llena BOBSHELL_API_KEY y BOB_INSTALL_CMD y vuelve a ejecutar." -ForegroundColor Yellow
+    Write-Host "Cree .env. Llena BOBSHELL_API_KEY y vuelve a ejecutar." -ForegroundColor Yellow
     notepad .env
     exit 0
 }
 $envText = Get-Content .env -Raw
-if ($envText -match 'BOBSHELL_API_KEY=(pega_aqui.*)?\s*(\r?\n|$)' -or $envText -notmatch 'BOB_INSTALL_CMD=\S') {
-    Write-Host ".env incompleto: falta BOBSHELL_API_KEY o BOB_INSTALL_CMD." -ForegroundColor Red
+if ($envText -match 'BOBSHELL_API_KEY=(pega_aqui.*)?\s*(\r?\n|$)') {
+    Write-Host ".env incompleto: falta BOBSHELL_API_KEY." -ForegroundColor Red
     notepad .env
     exit 1
 }

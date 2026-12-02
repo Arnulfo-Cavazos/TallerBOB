@@ -3,8 +3,8 @@ services:
     build:
       context: ./jenkins
       args:
-        # Comando de instalacion de Bob Shell: ponlo en .env (ver .env.example)
-        BOB_INSTALL_CMD: "${BOB_INSTALL_CMD:-echo BOB_INSTALL_CMD no definido, Bob no instalado}"
+        # Bob Shell se instala con npm (paquete publico). Puedes cambiarlo en .env si hace falta.
+        BOB_INSTALL_CMD: "${BOB_INSTALL_CMD:-npm install -g @ibm/bob}"
     ports:
       - "8080:8080"
       - "50000:50000"
